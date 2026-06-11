@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🍅 番茄钟</title>
+<style>
+  :root {
+    --bg: #1a1a2e;
+    --card: #16213e;
+    --work: #e94560;
+    --break: #0f3460;
+    --text: #eee;
+    --sub: #a0a0b8;
+    --accent: #f08a5d;
+    --ring: #e94560;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    user-select: none;
+    -webkit-user-select: none;
+    overflow: hidden;
+  }
+
+  /* 背景动画粒子 */
+  .particles {
+    position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    overflow: hidden;
+  }
+  .particle {
+    position: absolute;
+    border-radius: 50%;
+    background: var(--accent);
+    animation: float linear infinite;
+    opacity: 0;
+  }
+  @keyframes float {
+    0% { transform: translateY(100vh) scale(0); opacity: 0; }
+    10% { opacity: 0.3; }
+    90% { opacity: 0.3; }
+    100% { transform: translateY(-100px) scale(2); opacity: 0; }
+  }
+
+  .container {
+    position: relative; z-index: 1;
+    background: var(--card);
+    border-radius: 24px;
+    padding: 40px 36px 32px;
+    width: 400px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.4), 0 0 0 1px rgba(255,255,255,0.05);
+    display: flex; flex-direction: column; align-items: center;
+    gap: 20px;
+  }
+
+  /* 模式切换标签 */
+  .tabs {
+    display: flex; gap: 6px;
+    background: rgba(255,255,255,0.04);
+    border-radius: 40px; padding: 4px;
+  }
+  .tab {
+    padding: 8px 18px; border-radius: 40px;
+    font-size: 14px; font-weight: 600;
+    cursor: pointer; border: none;
+    background: transparent; color: var(--sub);
+    transition: all 0.3s;
+    white-space: nowrap;
+    font-family: inherit;
+  }
+  .tab.active {
+    background: var(--work); color: #fff;
+    box-shadow: 0 4px 15px rgba(233,68,96,0.4);
+  }
+  .tab.break-active {
+    background: #4a9eff; color: #fff;
+    box-shadow: 0 4px 15px rgba(74,158,255,0.4);
+  }
+
+  /* 环形进度 */
+  .ring-wrap {
+    position: relative;
+    width: 240px; height: 240px;
+  }
+  .ring-wrap svg { transform: rotate(-90deg); }
+  .ring-bg {
+    fill: none; stroke: rgba(255,255,255,0.08);
+    stroke-width: 6;
+  }
+  .ring-fg {
+    fill: none; stroke: var(--ring);
+    stroke-width: 6; stroke-linecap: round;
+    transition: stroke-dashoffset 0.5s linear, stroke 0.3s;
+  }
+  .time-display {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+  }
+  .time-text {
+    font-size: 56px; font-weight: 700;
+    letter-spacing: 2px; font-variant-numeric: tabular-nums;
+    font-family: 'Cascadia Code', 'Consolas', 'Microsoft YaHei', monospace;
+  }
+  .time-label {
+    font-size: 13px; color: var(--sub);
+    margin-top: 2px; letter-spacing: 1px;
+  }
+
+  /* 按钮 */
+  .btn-row {
+    display: flex; gap: 12px; align-items: center;
+  }
+  .btn {
+    width: 52px; height: 52px; border-radius: 50%;
+    border: none; cursor: pointer;
+    font-size: 22px;
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.25s;
+    background: rgba(255,255,255,0.06);
+    color: var(--text);
+  }
+  .btn:hover {
+    background: rgba(255,255,255,0.14);
+    transform: scale(1.06);
+  }
+  .btn:active { transform: scale(0.94); }
+  .btn.play {
+    width: 64px; height: 64px; font-size: 28px;
+    background: var(--work);
+    box-shadow: 0 6px 25px rgba(233,68,96,0.45);
+  }
+  .btn.play:hover { box-shadow: 0 8px 30px rgba(233,68,96,0.6); }
+  .btn.play.paused { background: #4caf50; box-shadow: 0 6px 25px rgba(76,175,80,0.45); }
+
+  /* 统计条 */
+  .stats {
+    display: flex; gap: 20px; font-size: 13px; color: var(--sub);
+  }
+  .stats span { color: var(--text); font-weight: 700; }
+
+  /* 设置面板 */
+  .settings-toggle {
+    position: absolute; top: 14px; right: 18px;
+    background: none; border: none; color: var(--sub);
+    font-size: 18px; cursor: pointer; padding: 6px;
+    transition: color 0.2s;
+  }
+  .settings-toggle:hover { color: #fff; }
+
+  .settings-panel {
+    display: none;
+    background: rgba(0,0,0,0.3);
+    border-radius: 16px; padding: 20px;
+    width: 100%; gap: 12px;
+    flex-direction: column;
+  }
+  .settings-panel.show { display: flex; }
+  .setting-row {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 14px;
+  }
+  .setting-row input {
+    width: 60px; padding: 6px 10px;
+    border-radius: 8px; border: 1px solid rgba(255,255,255,0.15);
+    background: rgba(255,255,255,0.06); color: #fff;
+    font-size: 14px; text-align: center;
+    font-family: inherit;
+  }
+  .setting-row input:focus { outline: none; border-color: var(--work); }
+
+  /* 通知 */
+  .toast {
+    position: fixed; top: 24px; left: 50%; transform: translateX(-50%);
+    background: #4caf50; color: #fff;
+    padding: 12px 28px; border-radius: 40px;
+    font-weight: 600; font-size: 15px;
+    z-index: 999; opacity: 0; pointer-events: none;
+    transition: opacity 0.3s, transform 0.3s;
+    box-shadow: 0 8px 25px rgba(76,175,80,0.4);
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(4px); }
+
+  .title-bar {
+    font-size: 13px; color: var(--sub);
+    display: flex; align-items: center; gap: 6px;
+  }
+</style>
+</head>
+<body>
+
+<!-- 背景粒子 -->
+<div class="particles" id="particles"></div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<div class="container">
+  <span class="title-bar">🍅 番茄钟</span>
+
+  <!-- 模式切换 -->
+  <div class="tabs" id="tabs">
+    <button class="tab active" data-mode="work">🍅 专注</button>
+    <button class="tab" data-mode="short">☕ 短休息</button>
+    <button class="tab" data-mode="long">🌿 长休息</button>
+  </div>
+
+  <!-- 环形进度 -->
+  <div class="ring-wrap">
+    <svg width="240" height="240" viewBox="0 0 240 240">
+      <circle class="ring-bg" cx="120" cy="120" r="110"/>
+      <circle class="ring-fg" id="ringFg" cx="120" cy="120" r="110"
+        stroke-dasharray="691.15" stroke-dashoffset="0"/>
+    </svg>
+    <div class="time-display">
+      <div class="time-text" id="timeText">25:00</div>
+      <div class="time-label" id="timeLabel">准备开始</div>
+    </div>
+  </div>
+
+  <!-- 按钮 -->
+  <div class="btn-row">
+    <button class="btn" id="btnReset" title="重置">↺</button>
+    <button class="btn play" id="btnPlay" title="开始 / 暂停">▶</button>
+    <button class="btn" id="btnSkip" title="跳过">⏭</button>
+  </div>
+
+  <!-- 统计 -->
+  <div class="stats">
+    今日完成 <span id="todayCount">0</span> 个番茄 &nbsp;|&nbsp;
+    总计 <span id="totalCount">0</span> 个番茄
+  </div>
+
+  <!-- 设置 -->
+  <button class="settings-toggle" id="btnSettings" title="设置">⚙</button>
+  <div class="settings-panel" id="settingsPanel">
+    <div class="setting-row">🍅 专注时长（分钟）<input type="number" id="workMinutes" value="25" min="1" max="120"></div>
+    <div class="setting-row">☕ 短休息（分钟）<input type="number" id="shortMinutes" value="5" min="1" max="30"></div>
+    <div class="setting-row">🌿 长休息（分钟）<input type="number" id="longMinutes" value="15" min="1" max="60"></div>
+    <div class="setting-row">🔔 音量 <input type="range" id="volume" value="0.7" min="0" max="1" step="0.1"></div>
+  </div>
+</div>
+
+<script>
+// ── 状态 ──
+const CIRCUMFERENCE = 2 * Math.PI * 110; // ~691.15
+const MODES = {
+  work:   { label: '专注中…', color: '#e94560', icon: '🍅' },
+  short:  { label: '休息一下', color: '#4a9eff', icon: '☕' },
+  long:   { label: '深度放松', color: '#6c5ce7', icon: '🌿' },
+};
+
+let state = {
+  mode: 'work',
+  minutes: 25,
+  secondsLeft: 25 * 60,
+  totalSeconds: 25 * 60,
+  running: false,
+  intervalId: null,
+  today: 0,
+  total: 0,
+  volume: 0.7,
+};
+
+// ── DOM refs ──
+const el = {
+  timeText:   document.getElementById('timeText'),
+  timeLabel:  document.getElementById('timeLabel'),
+  ringFg:     document.getElementById('ringFg'),
+  btnPlay:    document.getElementById('btnPlay'),
+  btnReset:   document.getElementById('btnReset'),
+  btnSkip:    document.getElementById('btnSkip'),
+  todayCount: document.getElementById('todayCount'),
+  totalCount: document.getElementById('totalCount'),
+  tabs:       document.getElementById('tabs'),
+  toast:      document.getElementById('toast'),
+  particles:  document.getElementById('particles'),
+  settingsPanel: document.getElementById('settingsPanel'),
+};
+
+// ── 持久化 ──
+const LS = 'pomodoro_state';
+function save() {
+  const data = {
+    work: +document.getElementById('workMinutes').value,
+    short: +document.getElementById('shortMinutes').value,
+    long: +document.getElementById('longMinutes').value,
+    volume: state.volume,
+    total: state.total,
+    today: state.today,
+    todayDate: new Date().toDateString(),
+  };
+  localStorage.setItem(LS, JSON.stringify(data));
+}
+function load() {
+  try {
+    const raw = localStorage.getItem(LS);
+    if (!raw) return;
+    const d = JSON.parse(raw);
+    document.getElementById('workMinutes').value = d.work || 25;
+    document.getElementById('shortMinutes').value = d.short || 5;
+    document.getElementById('longMinutes').value = d.long || 15;
+    document.getElementById('volume').value = d.volume ?? 0.7;
+    state.volume = d.volume ?? 0.7;
+    state.total = d.total || 0;
+    state.today = (d.todayDate === new Date().toDateString()) ? (d.today || 0) : 0;
+  } catch(e) { /* ignore */ }
+}
+load();
+
+// ── 读取设置 ──
+function getMinutesForMode(mode) {
+  const map = { work: 'workMinutes', short: 'shortMinutes', long: 'longMinutes' };
+  return +document.getElementById(map[mode]).value || 25;
+}
+
+// ── 初始化当前模式 ──
+function resetForMode(mode) {
+  state.mode = mode;
+  state.minutes = getMinutesForMode(mode);
+  state.secondsLeft = state.minutes * 60;
+  state.totalSeconds = state.secondsLeft;
+  state.running = false;
+  if (state.intervalId) { clearInterval(state.intervalId); state.intervalId = null; }
+  updateDisplay();
+  updateRing(0);
+  updateTabs();
+  document.getElementById('ringFg').style.stroke = MODES[mode].color;
+  document.documentElement.style.setProperty('--ring', MODES[mode].color);
+
+  const isBreak = mode !== 'work';
+  el.btnPlay.className = 'btn play' + (isBreak ? '' : '');
+  el.timeLabel.textContent = '准备开始';
+}
+if (!state.intervalId && state.secondsLeft === 0) resetForMode('work');
+else {
+  // restore from load
+  state.totalSeconds = state.secondsLeft || state.minutes * 60;
+  updateDisplay();
+  updateTabs();
+}
+
+// ── 渲染 ──
+function fmt(sec) {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return String(m).padStart(2,'0') + ':' + String(s).padStart(2,'0');
+}
+
+function updateDisplay() {
+  el.timeText.textContent = fmt(state.secondsLeft);
+  el.todayCount.textContent = state.today;
+  el.totalCount.textContent = state.total;
+}
+
+function updateRing(pct) {
+  const offset = CIRCUMFERENCE * (1 - pct);
+  el.ringFg.setAttribute('stroke-dashoffset', offset);
+}
+
+function updateRingSmooth() {
+  const pct = state.secondsLeft / state.totalSeconds;
+  updateRing(pct);
+}
+
+function updateTabs() {
+  const btns = el.tabs.querySelectorAll('.tab');
+  btns.forEach(b => {
+    b.classList.remove('active', 'break-active');
+    if (b.dataset.mode === state.mode) {
+      b.classList.add(state.mode === 'work' ? 'active' : 'break-active');
+    }
+  });
+}
+
+// ── 音频 ──
+let audioCtx = null;
+function getAudioCtx() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  return audioCtx;
+}
+
+function playBeep(freq = 880, duration = 0.15, delay = 0) {
+  try {
+    const ctx = getAudioCtx();
+    const t = ctx.currentTime + delay;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(state.volume * 0.5, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + duration);
+  } catch(e) { /* ignore */ }
+}
+
+function playAlarm() {
+  // 三段式提示音
+  playBeep(660, 0.12, 0);
+  playBeep(880, 0.12, 0.15);
+  playBeep(1100, 0.25, 0.3);
+  playBeep(880, 0.12, 0.55);
+  playBeep(1100, 0.35, 0.7);
+}
+
+function showToast(msg) {
+  el.toast.textContent = msg;
+  el.toast.classList.add('show');
+  setTimeout(() => el.toast.classList.remove('show'), 2800);
+}
+
+function notify(title, body) {
+  if (Notification.permission === 'granted') {
+    new Notification(title, { body, icon: '🍅' });
+  }
+}
+
+// ── 计时器逻辑 ──
+function tick() {
+  if (state.secondsLeft <= 0) return complete();
+  state.secondsLeft--;
+  updateDisplay();
+  updateRingSmooth();
+}
+
+function complete() {
+  state.running = false;
+  clearInterval(state.intervalId);
+  state.intervalId = null;
+  state.secondsLeft = 0;
+  updateDisplay();
+  updateRing(1);
+  playAlarm();
+
+  const modeInfo = MODES[state.mode];
+  el.timeLabel.textContent = '✓ 完成！';
+  el.btnPlay.textContent = '▶';
+
+  if (state.mode === 'work') {
+    state.today++;
+    state.total++;
+    showToast(`🍅 第 ${state.total} 个番茄完成！`);
+    notify('番茄完成！', `太棒了，休息一下吧～`);
+  } else {
+    showToast(`${modeInfo.icon} 休息结束，继续加油！`);
+    notify('休息结束', '准备好开始新的番茄了吗？');
+  }
+  save();
+}
+
+function start() {
+  if (state.secondsLeft <= 0) {
+    resetForMode(state.mode);
+  }
+  state.running = true;
+  el.btnPlay.textContent = '⏸';
+  el.timeLabel.textContent = MODES[state.mode].label;
+  const isBreak = state.mode !== 'work';
+  el.btnPlay.className = 'btn play' + (isBreak ? ' paused' : '');
+  tick(); // 立即执行一次
+  state.intervalId = setInterval(tick, 1000);
+}
+
+function pause() {
+  state.running = false;
+  clearInterval(state.intervalId);
+  state.intervalId = null;
+  el.btnPlay.textContent = '▶';
+  el.timeLabel.textContent = '已暂停';
+  el.btnPlay.className = 'btn play';
+}
+
+function skip() {
+  if (state.intervalId) { clearInterval(state.intervalId); state.intervalId = null; }
+  state.secondsLeft = 0;
+  complete();
+  updateRing(1);
+}
+
+// ── 事件绑定 ──
+el.btnPlay.addEventListener('click', () => {
+  if (state.running) pause();
+  else start();
+});
+
+el.btnReset.addEventListener('click', () => {
+  pause();
+  resetForMode(state.mode);
+  updateDisplay();
+  updateRing(0);
+  el.btnPlay.textContent = '▶';
+  el.btnPlay.className = 'btn play';
+  el.timeLabel.textContent = '准备开始';
+});
+
+el.btnSkip.addEventListener('click', skip);
+
+el.tabs.addEventListener('click', (e) => {
+  const tab = e.target.closest('.tab');
+  if (!tab) return;
+  pause();
+  resetForMode(tab.dataset.mode);
+  updateDisplay();
+  updateRing(0);
+  el.btnPlay.textContent = '▶';
+  el.btnPlay.className = 'btn play';
+  el.timeLabel.textContent = '准备开始';
+});
+
+// 设置
+document.getElementById('btnSettings').addEventListener('click', () => {
+  el.settingsPanel.classList.toggle('show');
+});
+
+document.getElementById('workMinutes').addEventListener('change', () => {
+  if (state.mode === 'work') { pause(); resetForMode('work'); }
+  save();
+});
+document.getElementById('shortMinutes').addEventListener('change', () => {
+  if (state.mode === 'short') { pause(); resetForMode('short'); }
+  save();
+});
+document.getElementById('longMinutes').addEventListener('change', () => {
+  if (state.mode === 'long') { pause(); resetForMode('long'); }
+  save();
+});
+document.getElementById('volume').addEventListener('change', (e) => {
+  state.volume = +e.target.value;
+  save();
+});
+
+// 键盘快捷键
+document.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT') return;
+  switch(e.code) {
+    case 'Space': e.preventDefault(); el.btnPlay.click(); break;
+    case 'KeyR': el.btnReset.click(); break;
+    case 'KeyS': el.btnSkip.click(); break;
+    case 'Digit1': el.tabs.querySelector('[data-mode="work"]').click(); break;
+    case 'Digit2': el.tabs.querySelector('[data-mode="short"]').click(); break;
+    case 'Digit3': el.tabs.querySelector('[data-mode="long"]').click(); break;
+  }
+});
+
+// 请求通知权限
+if ('Notification' in window && Notification.permission === 'default') {
+  setTimeout(() => Notification.requestPermission(), 2000);
+}
+
+// 背景粒子
+(function spawnParticles() {
+  const colors = ['#e94560','#f08a5d','#4a9eff','#6c5ce7','#ffd93d'];
+  for (let i = 0; i < 25; i++) {
+    const p = document.createElement('div');
+    p.className = 'particle';
+    p.style.left = Math.random() * 100 + '%';
+    p.style.width = p.style.height = (Math.random() * 4 + 2) + 'px';
+    p.style.background = colors[Math.floor(Math.random() * colors.length)];
+    p.style.animationDuration = (Math.random() * 12 + 8) + 's';
+    p.style.animationDelay = Math.random() * 10 + 's';
+    el.particles.appendChild(p);
+  }
+})();
+
+// 初始渲染
+updateDisplay();
+updateRing(0);
+document.getElementById('ringFg').style.stroke = MODES[state.mode].color;
+document.documentElement.style.setProperty('--ring', MODES[state.mode].color);
+
+// 页面关闭前保存
+window.addEventListener('beforeunload', save);
+</script>
+</body>
+</html>
